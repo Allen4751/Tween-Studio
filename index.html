@@ -430,6 +430,7 @@ body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webki
       <label>Pressure <input id="pressure" type="checkbox" checked></label>
       <label>Smooth <input id="smooth" type="range" min="0" max="9" value="4"></label>
       <label>Fill shapes <input id="fillshape" type="checkbox"></label>
+      <label title="Colour inside shapes. Leave unused to fill with the line colour">Fill colour <input id="fillcol" type="color" value="#ffffff"></label>
       <label>Onion frames <input id="onionn" type="range" min="1" max="3" value="1"></label><label>Onion opacity <input id="onionop" type="range" min="10" max="80" value="42"></label>
       <button id="selall" title="Select everything on this layer (Ctrl+A)">Select layer content</button>
       <div id="floatopts" hidden>
@@ -441,7 +442,7 @@ body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webki
       </div>
     </div>
     <canvas id="ui"></canvas>
-    <div id="contextbar" hidden aria-label="Selection actions"><span class="cbtitle">Selection</span><button id="cbgroup" hidden>Group</button><button id="cbungroup" hidden>Ungroup</button><button id="cbdup">Duplicate</button><button id="cbdelete">Delete</button><button id="cbplace">Place</button></div>
+    <div id="contextbar" hidden aria-label="Selection actions"><span class="cbtitle">Selection</span><button id="cbmore" title="Tap another object to add it to the selection (or hold Shift)">+ Add</button><button id="cbgroup" hidden>Group</button><button id="cbungroup" hidden>Ungroup</button><button id="cbdup">Duplicate</button><button id="cbdelete">Delete</button><button id="cbplace">Place</button></div>
     <div id="hud"></div>
   </div>
   <div id="layers">
@@ -520,7 +521,7 @@ const LOW=MOBILE||!!(navigator.deviceMemory&&navigator.deviceMemory<=2)||!window
 // Start mobile sessions with a smaller raster to avoid a large initial canvas-memory footprint.
 let W=LOW?640:1280,H=LOW?360:720;
 let frames=[],meta=[],fi=0,li=0,layerN=0;
-let tool='pen',color='#1b1f2a',size=6,alpha=1,smooth=4,fillShape=false;
+let tool='pen',color='#1b1f2a',size=6,alpha=1,smooth=4,fillShape=false,fillCol='';
 let onionN=1,onionOpacity=.42,playing=false,onion=!MOBILE,loop=true,fps=12,raf=0,lastT=0;
 let zoom=1,panX=0,panY=0,autoFit=true;let safeGuides=false;
 const undoS=[],redoS=[];
@@ -654,8 +655,49 @@ function restoreErased(d){for(const [n,o] of d.orig){n.bmp=o.bmp;n.kids=o.kids}d
 function pruneErased(d){
   const arr=objsOf(d.L);
   for(const n of d.orig.keys()){const px=n.bmp.getContext('2d').getImageData(0,0,n.w,n.h).data;let any=false;for(let i=3;i<px.length;i+=4)if(px[i]>2){any=true;break}if(!any){const k=arr.indexOf(n);if(k>=0)arr.splice(k,1)}}}
+/* ---- recolouring, bonding fills to their outlines, outlines ---- */
+function repaintGroup(g){const b=document.createElement('canvas');b.width=g.w;b.height=g.h;const x=b.getContext('2d');x.translate(g.w/2-g.bx,g.h/2-g.by);g.kids.forEach(k=>paintNode(x,k,1));g.bmp=b}
+function recolorTree(n,hex){
+  if(n.kids){n.kids.forEach(k=>recolorTree(k,hex));repaintGroup(n);if(n.shape)n.shape=null}
+  else{n.bmp=recolor(n.bmp,hex);if(n.shape){n.shape.color=hex;n.shape.fc=null;n.shape=null}}
+}
+function pickLeaf(n,w,p,tol,path){
+  if(!hitNode(w,p,tol))return null;
+  if(!n.kids)return{leaf:n,world:w,path:path.concat([n])};
+  for(let j=n.kids.length-1;j>=0;j--){const kid=n.kids[j],r=pickLeaf(kid,composeChild(w,kid),p,tol,path.concat([n]));if(r)return r}
+  return null}
+function recolorRegion(hit,p,hex){
+  const leaf=hit.leaf,w=leaf.w,h=leaf.h,src=leaf.bmp.getContext('2d').getImageData(0,0,w,h),d=src.data;
+  const c=Math.cos(hit.world.rot||0),s=Math.sin(hit.world.rot||0),dx=p.x-hit.world.cx,dy=p.y-hit.world.cy;
+  const u=(dx*c+dy*s)/hit.world.sx+w/2,v=(-dx*s+dy*c)/hit.world.sy+h/2,R=Math.ceil(6/Math.min(Math.abs(hit.world.sx),Math.abs(hit.world.sy)))+2;
+  let sx=-1,sy=-1,best=1e9;
+  for(let y=Math.max(0,Math.floor(v-R));y<=Math.min(h-1,Math.ceil(v+R));y++)for(let x=Math.max(0,Math.floor(u-R));x<=Math.min(w-1,Math.ceil(u+R));x++){
+    if(d[(y*w+x)*4+3]>40){const q=(x+.5-u)*(x+.5-u)+(y+.5-v)*(y+.5-v);if(q<best){best=q;sx=x;sy=y}}}
+  if(sx<0)return false;
+  const si=(sy*w+sx)*4,r0=d[si],g0=d[si+1],b0=d[si+2],nc=hexRGB(hex),seen=new Uint8Array(w*h),st=[sy*w+sx];seen[sy*w+sx]=1;
+  while(st.length){const q=st.pop(),i=q*4,a=d[i+3];
+    if(!(a>0&&(a<90||Math.abs(d[i]-r0)+Math.abs(d[i+1]-g0)+Math.abs(d[i+2]-b0)<=84)))continue;
+    d[i]=nc[0];d[i+1]=nc[1];d[i+2]=nc[2];
+    const x=q%w,y=(q/w)|0;
+    if(x>0&&!seen[q-1]){seen[q-1]=1;st.push(q-1)}if(x<w-1&&!seen[q+1]){seen[q+1]=1;st.push(q+1)}
+    if(y>0&&!seen[q-w]){seen[q-w]=1;st.push(q-w)}if(y<h-1&&!seen[q+w]){seen[q+w]=1;st.push(q+w)}}
+  const nb=document.createElement('canvas');nb.width=w;nb.height=h;nb.getContext('2d').putImageData(src,0,0);
+  leaf.bmp=nb;if(leaf.shape)leaf.shape=null;
+  for(let k=hit.path.length-2;k>=0;k--)repaintGroup(hit.path[k]);
+  return true}
+function groupIntoShape(L,fillNode,neigh){
+  const arr=objsOf(L),flat=[];
+  neigh.sort((a,b)=>arr.indexOf(a)-arr.indexOf(b));
+  neigh.forEach(n=>{if(n.kids)n.kids.forEach(k=>flat.push(composeChild(n,k)));else flat.push(n)});
+  const zi=Math.min.apply(null,neigh.map(n=>arr.indexOf(n)));
+  neigh.forEach(n=>{const k=arr.indexOf(n);if(k>=0)arr.splice(k,1)});
+  const g=makeGroupNode([fillNode].concat(flat),false);g.name='Shape';arr.splice(Math.max(0,zi),0,g);return g}
 function fillAsObject(p){
   const L=layerCanvas(),x=Math.floor(p.x),y=Math.floor(p.y);if(x<0||y<0||x>=W||y>=H)return;
+  const arr0=objsOf(L),tol=Math.max(2,4/zoom);
+  for(let k=arr0.length-1;k>=0;k--){
+    const hit=pickLeaf(arr0[k],arr0[k],p,tol,[]);
+    if(hit){pushObjUndo(L,false);if(recolorRegion(hit,p,color)){markDirty();toast('Coloured');return}else{undoS.pop();break}}}
   const T=mk(),tg=T.getContext('2d');tg.drawImage(L,0,0);objsOf(L).forEach(n=>paintNode(tg,n,1));
   const before=tg.getImageData(0,0,W,H);floodFill(T,x,y);
   const after=tg.getImageData(0,0,W,H),a=after.data,b=before.data;let x0=W,y0=H,x1=-1,y1=-1;
@@ -664,7 +706,35 @@ function fillAsObject(p){
   const w=x1-x0+1,h=y1-y0+1,out=new ImageData(w,h),od=out.data;
   for(let yy=0;yy<h;yy++)for(let xx=0;xx<w;xx++){const i=((yy+y0)*W+(xx+x0))*4;if(a[i]!==b[i]||a[i+1]!==b[i+1]||a[i+2]!==b[i+2]||a[i+3]!==b[i+3]){const o=(yy*w+xx)*4;od[o]=a[i];od[o+1]=a[i+1];od[o+2]=a[i+2];od[o+3]=a[i+3]}}
   const bmp=document.createElement('canvas');bmp.width=w;bmp.height=h;bmp.getContext('2d').putImageData(out,0,0);
-  pushObjUndo(L,false);insertNode(L,{id:oid(),name:'Fill',bmp,w,h,cx:x0+w/2,cy:y0+h/2,sx:1,sy:1,rot:0,alpha:1},0)}
+  pushObjUndo(L,false);
+  const fn={id:oid(),name:'Fill',bmp,w,h,cx:x0+w/2,cy:y0+h/2,sx:1,sy:1,rot:0,alpha:1};
+  /* bond the fill to the outline objects it touches, so the whole shape moves as one */
+  let neigh=[];
+  if(w*h<W*H*.6){
+    const P=4,dw=w+P*2,dh=h+P*2,dc=document.createElement('canvas');dc.width=dw;dc.height=dh;const dg=dc.getContext('2d');
+    for(let oy=-3;oy<=3;oy+=3)for(let ox=-3;ox<=3;ox+=3)dg.drawImage(bmp,P+ox,P+oy);
+    const dd=dg.getImageData(0,0,dw,dh).data,oc=document.createElement('canvas');oc.width=dw;oc.height=dh;const og=oc.getContext('2d');
+    for(const n of objsOf(L)){
+      const nb=nodeBounds(n);if(nb.x1<x0-P||nb.x0>x1+P||nb.y1<y0-P||nb.y0>y1+P)continue;
+      og.clearRect(0,0,dw,dh);og.save();og.translate(P-x0,P-y0);paintNode(og,n,1);og.restore();
+      const nd=og.getImageData(0,0,dw,dh).data;let hitp=false;for(let i=3;i<nd.length;i+=4)if(nd[i]>24&&dd[i]>24){hitp=true;break}
+      if(hitp)neigh.push(n)}
+    if(neigh.length>8)neigh=[]}
+  if(neigh.length)groupIntoShape(L,fn,neigh);else insertNode(L,fn,0);
+  markDirty()}
+/* outline around the selected object(s) */
+function addOutlineSel(hex,wpx){
+  if(!flt){toast('Select an object first');return}
+  const f=flt,n=nodeFromFloat(f,f),sc=Math.max(.05,Math.min(Math.abs(f.sx),Math.abs(f.sy))),pl=Math.max(1,Math.ceil(wpx/sc));
+  const ow=f.w+pl*2+2,oh=f.h+pl*2+2,oc=document.createElement('canvas');oc.width=ow;oc.height=oh;const g=oc.getContext('2d');
+  const steps=Math.max(16,Math.min(48,Math.round(pl*2)));
+  for(const r of (pl>3?[pl*.5,pl]:[pl]))for(let i=0;i<steps;i++){const t=i/steps*Math.PI*2;g.drawImage(f.bmp,ow/2-f.w/2+Math.cos(t)*r,oh/2-f.h/2+Math.sin(t)*r)}
+  g.globalCompositeOperation='source-in';g.fillStyle=hex;g.fillRect(0,0,ow,oh);
+  const o={id:oid(),name:'Outline',bmp:oc,w:ow,h:oh,cx:n.cx,cy:n.cy,sx:n.sx,sy:n.sy,rot:n.rot||0,alpha:1};
+  let parts;if(n.kids){parts=n.kids.map(k=>composeChild(n,k))}else{n.shape=null;parts=[n]}
+  const gn=makeGroupNode([o].concat(parts),false);
+  Object.assign(flt,{bmp:gn.bmp,w:gn.w,h:gn.h,cx:gn.cx,cy:gn.cy,sx:1,sy:1,rot:0,kids:gn.kids,bx:gn.bx,by:gn.by,temp:false,shape:null,objectName:'Shape',_own:true});
+  flt.start={cx:flt.cx,cy:flt.cy,sx:1,sy:1,rot:0};showFloat();render();ctxSync();toast('Outline added')}
 /* group / ungroup on the selection bar */
 function ctxSync(){
   const t=document.querySelector('#contextbar .cbtitle'),g=$('cbgroup'),u=$('cbungroup');
@@ -920,14 +990,14 @@ $('size').oninput=e=>{size=+e.target.value;$('sizev').textContent=size};
 $('alpha').oninput=e=>{alpha=e.target.value/100};
 $('brush').onchange=e=>{brush=e.target.value};$('pressure').onchange=e=>{pressureOn=e.target.checked};
 $('smooth').oninput=e=>{smooth=+e.target.value};
-$('fillshape').onchange=e=>{fillShape=e.target.checked};
+$('fillshape').onchange=e=>{fillShape=e.target.checked};$('fillcol').oninput=e=>{fillCol=e.target.value;if(!fillShape){fillShape=true;$('fillshape').checked=true}};
 
 /* ---------- drawing ---------- */
 const hexRGB=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16));
 function dot(g,p,w){g.beginPath();g.arc(p.x,p.y,w/2,0,Math.PI*2);g.fill()}
 function seg(g,a,b,w){g.lineWidth=w;g.lineCap='round';g.lineJoin='round';g.beginPath();g.moveTo(a.x,a.y);g.lineTo(b.x,b.y);g.stroke()}
 function shape(g,t,a,b,w){
-  g.lineWidth=w;g.lineCap='round';g.lineJoin='round';g.strokeStyle=color;g.fillStyle=color;g.beginPath();
+  g.lineWidth=w;g.lineCap='round';g.lineJoin='round';g.strokeStyle=color;g.fillStyle=(fillShape&&fillCol)?fillCol:color;g.beginPath();
   if(t==='line'){g.moveTo(a.x,a.y);g.lineTo(b.x,b.y)}
   else if(t==='rect')g.rect(a.x,a.y,b.x-a.x,b.y-a.y);
   else g.ellipse((a.x+b.x)/2,(a.y+b.y)/2,Math.abs(b.x-a.x)/2,Math.abs(b.y-a.y)/2,0,0,Math.PI*2);
@@ -1040,7 +1110,7 @@ function step(e){
 }
 function end(){
   const d=drawing;drawing=null;if(!d)return;
-  if(d.t==='line'||d.t==='rect'||d.t==='ellipse'){if(floatFromLive(alpha)){if(flt){flt.shape={t:d.t,a:d.start,b:d.endPt||d.raw,size,color,fill:fillShape,cx0:flt.cx,cy0:flt.cy};objSync(true)}return}}
+  if(d.t==='line'||d.t==='rect'||d.t==='ellipse'){if(floatFromLive(alpha)){if(flt){flt.shape={t:d.t,a:d.start,b:d.endPt||d.raw,size,color,fill:fillShape,fc:fillCol,cx0:flt.cx,cy0:flt.cy};objSync(true)}return}}
   if(d.t==='pen'||d.t==='eraser'){
     if(d.straight){/* already drawn straight */}
     else if(d.t==='pen'){brushSeg(lx,d.sm,d.raw,d.lw||size)}
@@ -1077,7 +1147,10 @@ const pdown=e=>{
   if(ptrs.size===2){cancelStroke();panning=null;startPinch();return}
   if(ptrs.size>2||playing)return;
   if(ruler.on){const h=rulerHit(e);if(h){rdrag={id:e.pointerId,h,p0:world(e),r0:Object.assign({},ruler)};return}}
-  if(flt&&e.button!==1&&tool!=='hand'){const h=hitFloat(e);if(h){startFloatDrag(h,e);return}commitFloat()}
+  if(flt&&e.button!==1&&tool!=='hand'){
+    const h=hitFloat(e),add=addSelMode||e.shiftKey||e.ctrlKey||e.metaKey;
+    if(add&&(!h||h==='move')&&objsOn()&&addToSelection(world(e)))return;
+    if(h){startFloatDrag(h,e);return}commitFloat()}
   if(tool==='hand'||e.button===1){panning={x:e.clientX,y:e.clientY,px:panX,py:panY};autoFit=false;return}
   if(e.pointerType==='mouse'&&e.button!==0)return;
   begin(e);
@@ -1421,6 +1494,18 @@ function floatFromLive(al){
   lx.clearRect(0,0,W,H);makeFloat(bmp,w,h,x0+w/2,y0+h/2,al);return true;
 }
 /* selection gestures */
+let addSelMode=false;
+function addToSelection(p){
+  const f=flt;if(!f||f.li!==li)return false;
+  const L=layerCanvas(),arr=objsOf(L),tol=Math.max(3,6/zoom);let tgt=null;
+  for(let k=arr.length-1;k>=0;k--)if(hitNode(arr[k],p,tol)){tgt=arr[k];break}
+  if(!tgt){return false}
+  const ids=f.temp&&f.kids?f.kids.map(k=>k.id):[f.objectId];
+  commitFloat(false);
+  const a2=objsOf(L),nodes=a2.filter(n=>ids.indexOf(n.id)>=0);
+  if(nodes.indexOf(tgt)<0)nodes.push(tgt);
+  liftNodes(L,nodes);addSelMode=false;const b=$('cbmore');if(b)b.classList.remove('on');
+  toast(nodes.length+' objects selected. Group keeps them together.');return true}
 function startSelect(e){const p=world(e);lasso={id:e.pointerId,mode:tool,start:p,pts:[p]}}
 function moreSelect(e){
   const p=world(e),l=lasso;
@@ -1468,7 +1553,7 @@ function commitFloat(redraw){
 }
 function dropFloat(){flt=null;fdrag=null;lx.clearRect(0,0,W,H);live.style.opacity=1;drawUI();$('floatopts').hidden=true;$('contextbar').hidden=true}
 const objNameInput=$('objname');if(objNameInput)objNameInput.oninput=()=>{if(flt)flt.objectName=objNameInput.value};
-$('cbdup').onclick=()=>OP('op_dup').click();$('cbdelete').onclick=()=>deleteSel();$('cbgroup').onclick=groupSel;$('cbungroup').onclick=ungroupSel;$('cbplace').onclick=()=>commitFloat();
+$('cbdup').onclick=()=>OP('op_dup').click();$('cbdelete').onclick=()=>deleteSel();$('cbgroup').onclick=groupSel;$('cbmore').onclick=()=>{addSelMode=!addSelMode;$('cbmore').classList.toggle('on',addSelMode);toast(addSelMode?'Tap another object to add it to the selection':'Add mode off')};$('cbungroup').onclick=ungroupSel;$('cbplace').onclick=()=>commitFloat();
 function undoFloat(){const s=undoS.pop();dropFloat();if(s){if(s.t==='objs')restoreObjEntry(s);else if(s.c)s.c.getContext('2d').putImageData(s.d,0,0)}render();thumbs()}
 function undo(){if(flt)undoFloat();else swapStack(undoS,redoS)}
 function redo(){commitFloat();swapStack(redoS,undoS)}
@@ -2073,8 +2158,8 @@ function setBmp(c){ // swap bitmap keeping on-screen centre
 function shapeOK(){const f=flt;return f&&f.shape&&Math.abs(f.sx-1)<1e-3&&Math.abs(f.sy-1)<1e-3&&Math.abs(f.rot)<1e-3}
 function regenShape(){
   const s=flt.shape,dx=flt.cx-s.cx0,dy=flt.cy-s.cy0,c=document.createElement('canvas');c.width=W;c.height=H;
-  const g=c.getContext('2d'),oc=color,of=fillShape;color=s.color;fillShape=s.fill;g.fillStyle=g.strokeStyle=s.color;
-  shape(g,s.t,{x:s.a.x+dx,y:s.a.y+dy},{x:s.b.x+dx,y:s.b.y+dy},s.size);color=oc;fillShape=of;
+  const g=c.getContext('2d'),oc=color,of=fillShape,ofc=fillCol;color=s.color;fillShape=s.fill;fillCol=s.fc||'';g.fillStyle=g.strokeStyle=s.color;
+  shape(g,s.t,{x:s.a.x+dx,y:s.a.y+dy},{x:s.b.x+dx,y:s.b.y+dy},s.size);color=oc;fillShape=of;fillCol=ofc;
   const t=trimBmp(c);if(!t)return;
   s.a={x:s.a.x+dx,y:s.a.y+dy};s.b={x:s.b.x+dx,y:s.b.y+dy};
   flt.bmp=t.c;flt.w=t.c.width;flt.h=t.c.height;flt.cx=t.x0+flt.w/2;flt.cy=t.y0+flt.h/2;s.cx0=flt.cx;s.cy0=flt.cy;flt._own=true;
@@ -2085,11 +2170,12 @@ function objSync(force){
   set('op_x',Math.round(f.cx));set('op_y',Math.round(f.cy));set('op_w',Math.round(f.w*Math.abs(f.sx)));set('op_h',Math.round(f.h*Math.abs(f.sy)));
   set('op_r',Math.round(((f.rot*180/Math.PI)%360+360)%360));set('op_a',Math.round(f.alpha*100));
   const sh=!!f.shape;OP('op_shape').hidden=!sh;
-  if(sh){set('op_lw',f.shape.size);OP('op_fill').checked=!!f.shape.fill;set('op_col',f.shape.color);OP('op_lw').disabled=OP('op_fill').disabled=!shapeOK()}
+  if(sh){set('op_lw',f.shape.size);OP('op_fill').checked=!!f.shape.fill;set('op_col',f.shape.color);if(f.shape.fc)set('op_fc',f.shape.fc);OP('op_lw').disabled=OP('op_fill').disabled=!shapeOK()}
 }
 function objColor(hex){
   if(!flt)return;
   if(flt.shape){flt.shape.color=hex;if(shapeOK())regenShape();else{ensureOwnBmp();flt.bmp=recolor(flt.bmp,hex);flt.shape.color=hex}}
+  else if(flt.kids){flt.kids.forEach(k=>recolorTree(k,hex));repaintGroup(flt);flt._own=true}
   else{ensureOwnBmp();flt.bmp=recolor(flt.bmp,hex)}
   useColor(hex);OP('op_col').value=hex;objChanged();
 }
@@ -2098,7 +2184,8 @@ function objColor(hex){
   p.innerHTML='<div class="oph">Object properties</div>'+
   '<label>Colour <input id="op_col" type="color" value="#1b1f2a"></label>'+
   '<label>Opacity <input id="op_a" type="range" min="5" max="100" value="100"></label>'+
-  '<div id="op_shape" hidden><label>Line width <input id="op_lw" type="number" min="1" max="120" value="6"></label><label>Filled <input id="op_fill" type="checkbox"></label></div>'+
+  '<div id="op_shape" hidden><label>Line width <input id="op_lw" type="number" min="1" max="120" value="6"></label><label>Filled <input id="op_fill" type="checkbox"></label><label>Fill colour <input id="op_fc" type="color" value="#ffffff"></label></div>'+
+  '<div class="opo"><label>Outline <input id="op_oc" type="color" value="#000000"></label><label>Width <input id="op_ow" type="number" min="1" max="60" value="4" style="width:52px"></label><button id="op_ob" title="Add an outline around this object">Add outline</button></div>'+
   '<div class="opg"><label>X<input id="op_x" type="number"></label><label>Y<input id="op_y" type="number"></label><label>W<input id="op_w" type="number" min="1"></label><label>H<input id="op_h" type="number" min="1"></label><label>Rot°<input id="op_r" type="number"></label></div>'+
   '<div class="opb"><button id="op_fh" title="Flip horizontally">Flip ↔</button><button id="op_fv" title="Flip vertically">Flip ↕</button><button id="op_th" title="Thicker lines">Thicker</button><button id="op_tn" title="Thinner lines">Thinner</button><button id="op_dup" title="Duplicate this selection">Duplicate</button><button id="op_del" title="Delete object">Delete</button></div>';
   box.insertBefore(p,box.firstChild);
@@ -2108,6 +2195,8 @@ function objColor(hex){
   num('op_r',v=>setRotAbout(v*Math.PI/180));num('op_a',v=>flt.alpha=clamp(v,5,100)/100);
   OP('op_col').oninput=e=>{objColor(e.target.value)};
   OP('op_lw').oninput=()=>{if(!flt||!flt.shape)return;const v=clamp(parseInt(OP('op_lw').value)||1,1,120);flt.shape.size=v;regenShape();objChanged()};
+  OP('op_fc').oninput=()=>{if(!flt||!flt.shape)return;flt.shape.fc=OP('op_fc').value;flt.shape.fill=true;OP('op_fill').checked=true;regenShape();objChanged()};
+  OP('op_ob').onclick=()=>addOutlineSel(OP('op_oc').value,clamp(parseInt(OP('op_ow').value)||4,1,60));
   OP('op_fill').onchange=()=>{if(!flt||!flt.shape)return;flt.shape.fill=OP('op_fill').checked;regenShape();objChanged()};
   OP('op_fh').onclick=()=>{if(flt){flt.sx*=-1;objChanged()}};OP('op_fv').onclick=()=>{if(flt){flt.sy*=-1;objChanged()}};
   OP('op_th').onclick=()=>{if(!flt)return;ensureOwnBmp();if(flt.shape){flt.shape=null}setBmp(thickness(flt.bmp,1));objChanged()};
@@ -2120,19 +2209,20 @@ function objColor(hex){
 const INK='#1b1f2a',FAR='#6b7385',SKIN='#f4cfa6';
 const sPt=(x,y,a,L,f)=>({x:x+f*Math.sin(a)*L,y:y+Math.cos(a)*L});
 function limb(g,pts,col,w){g.strokeStyle=col;g.lineWidth=w;g.lineCap='round';g.lineJoin='round';g.beginPath();pts.forEach((p,i)=>i?g.lineTo(p.x,p.y):g.moveTo(p.x,p.y));g.stroke()}
+let STK={ink:INK,far:FAR,w:7,head:'#fff'};
 function stick(g,o){
-  const f=o.f||1,lean=o.lean||0,T=o.legLen||58,TO=o.torsoLen||72,UA=(o.armLen||42),FA=(o.armLen||40),HR=o.headSize||20,th=o.th,sh=o.sh,ua=o.ua||[0,0],fa=o.fa||[.15,.15];
+  const INK=STK.ink,FAR=STK.far,LW=STK.w,f=o.f||1,lean=o.lean||0,T=o.legLen||58,TO=o.torsoLen||72,UA=(o.armLen||42),FA=(o.armLen||40),HR=o.headSize||20,th=o.th,sh=o.sh,ua=o.ua||[0,0],fa=o.fa||[.15,.15];
   let hy=o.hy;if(hy==null){let d=0;for(let k=0;k<2;k++)d=Math.max(d,Math.cos(th[k])*T+Math.cos(sh[k])*T);hy=o.gy-d}
   const hip={x:o.x,y:hy},sn=Math.sin(lean),cs=Math.cos(lean);
   const neck={x:hip.x+f*sn*TO,y:hip.y-cs*TO},sho={x:hip.x+f*sn*(TO-8),y:hip.y-cs*(TO-8)},hd=lean+(o.hd||0);
   const head={x:neck.x+f*Math.sin(hd)*HR*1.1,y:neck.y-Math.cos(hd)*HR*1.1};
   const leg=k=>{const kn=sPt(hip.x,hip.y,th[k],T,f);return[hip,kn,sPt(kn.x,kn.y,sh[k],T,f)]};
   const arm=k=>{const el=sPt(sho.x,sho.y,ua[k],UA,f);return[sho,el,sPt(el.x,el.y,fa[k],FA,f)]};
-  limb(g,leg(1),FAR,7);limb(g,arm(1),FAR,7);
-  limb(g,[hip,neck],INK,8);
-  g.fillStyle='#fff';g.strokeStyle=INK;g.lineWidth=7;g.beginPath();g.arc(head.x,head.y,HR,0,Math.PI*2);g.fill();g.stroke();
+  limb(g,leg(1),FAR,LW);limb(g,arm(1),FAR,LW);
+  limb(g,[hip,neck],INK,LW+1);
+  g.fillStyle=STK.head;g.strokeStyle=INK;g.lineWidth=LW;g.beginPath();g.arc(head.x,head.y,HR,0,Math.PI*2);g.fill();g.stroke();
   g.fillStyle=INK;g.beginPath();g.arc(head.x+f*HR*.45,head.y-HR*.15,Math.max(2,HR*.15),0,Math.PI*2);g.fill();
-  limb(g,leg(0),INK,7);limb(g,arm(0),INK,7);
+  limb(g,leg(0),INK,LW);limb(g,arm(0),INK,LW);
   return{hip,head};
 }
 function stickFront(g,o){
@@ -2372,8 +2462,15 @@ const rad=d=>d*Math.PI/180;
 function rigStick(g,p){
   const th=[rad(p.thN),rad(p.thF)],sh=[th[0]-rad(p.knN),th[1]-rad(p.knF)],ua=[rad(p.uaN),rad(p.uaF)],fa=[ua[0]+rad(p.elN),ua[1]+rad(p.elF)];
   const T=p.legLen||58;let d=0;for(let k=0;k<2;k++)d=Math.max(d,Math.cos(th[k])*T+Math.cos(sh[k])*T);
-  const fit=stageFit();g.save();g.translate(fit.tx,fit.ty);g.scale(fit.s,fit.s);stick(g,{x:p.x,gy:p.gy,f:p.f,th,sh,ua,fa,lean:rad(p.lean),hd:rad(p.hd),hy:p.gy-d-p.lift,legLen:p.legLen,armLen:p.armLen,torsoLen:p.torsoLen,headSize:p.headSize});g.restore();
+  const fit=stageFit(),oldS=STK;try{STK=rigStyle()}catch(_){}g.save();g.translate(fit.tx,fit.ty);g.scale(fit.s,fit.s);stick(g,{x:p.x,gy:p.gy,f:p.f,th,sh,ua,fa,lean:rad(p.lean),hd:rad(p.hd),hy:p.gy-d-p.lift,legLen:p.legLen,armLen:p.armLen,torsoLen:p.torsoLen,headSize:p.headSize});g.restore();STK=oldS;
 }
+function rigStyle(){
+  const ink=$('rg_ink')?$('rg_ink').value:INK,a=hexRGB(ink),far='rgb('+a.map(v=>Math.round(v*.55+138*.45)).join(',')+')';
+  return{ink,far,w:$('rg_lw')?+$('rg_lw').value:7,head:$('rg_head')?$('rg_head').value:'#fff'}}
+function rigNode(p,name){
+  const c=document.createElement('canvas');c.width=W;c.height=H;rigStick(c.getContext('2d'),p);
+  const t=trimBmp(c);if(!t)return null;
+  return{id:oid(),name:name||'Stick figure',bmp:t.c,w:t.c.width,h:t.c.height,cx:t.x0+t.c.width/2,cy:t.y0+t.c.height/2,sx:1,sy:1,rot:0,alpha:1}}
 let rigTmp=null;
 function rigPanelPreview(){
   const c=$('rg_prev');if(!c||$('rgd').hidden)return;const g=c.getContext('2d'),p=rigVal();
@@ -2393,7 +2490,10 @@ function rigDone(){lx.clearRect(0,0,W,H);live.style.opacity=1}
 function rigLerp(a,b,t){const o={};for(const k in a)o[k]=k==='f'?(t<.5?a.f:b.f):a[k]+(b[k]-a[k])*t;return o}
 function rigDraw(){
   if(meta[li].locked){toast('This layer is locked');return}
-  commitFloat();const L=layerCanvas();pushUndo(L);rigStick(L.getContext('2d'),rigVal());rigDone();render();thumb(fi);markDirty();toast('Stick pose drawn on frame '+(fi+1));
+  commitFloat();const L=layerCanvas();
+  if(objsOn()){const n=rigNode(rigVal());if(!n){toast('Nothing to draw');return}pushObjUndo(L,false);insertNode(L,n)}
+  else{pushUndo(L);rigStick(L.getContext('2d'),rigVal())}
+  rigDone();render();thumb(fi);markDirty();toast('Stick figure placed on frame '+(fi+1)+'. It is an object: select it to move, recolour or outline it.');
 }
 const RIG_PRESETS={
   'Standing':{},
@@ -2416,13 +2516,14 @@ function rigFrames(poseAt,n){
   for(let j=1;j<=n;j++){
     const f={layers:src.layers.map(cloneLayer),meta:cloneMeta(src.meta),hold:1,fx:cloneFx(src.fx)};
     const k=Math.max(0,f.meta.findIndex(m=>m.name===lname));
-    rigStick(f.layers[k].getContext('2d'),poseAt(j,n));nf.push(f);
+    if(objsOn()){const nd=rigNode(poseAt(j,n));if(nd)insertNode(f.layers[k],nd)}else rigStick(f.layers[k].getContext('2d'),poseAt(j,n));nf.push(f);
   }
   const at=fi+1;frames.splice(at,0,...nf);frameOp({t:'insN',list:nf,at});buildStrip();setFrame(at);thumbs();markDirty();toast(n+' frames added');
 }
 (function(){
   const d=document.createElement('div');d.id='rgd';d.className='fpanel';d.hidden=true;
   let h='<div class="card"><div class="pvbar"><div class="row"><h2>Stick rig</h2><span class="sp"></span><button id="rgclose">Close</button></div><canvas id="rg_prev" width="340" height="250" style="width:100%;max-width:340px;border-radius:10px;background:#8c93a3;display:block;margin:4px auto"></canvas></div><p class="note">Pose the skeleton with the sliders (a preview shows on the canvas), then draw it on the current layer. Set pose A and pose B to tween between them, or make it walk.</p>';
+  h+='<label class="frow">Line colour <input id="rg_ink" type="color" value="#1b1f2a"></label><label class="frow">Head colour <input id="rg_head" type="color" value="#ffffff"></label><label class="frow">Line thickness <input id="rg_lw" type="range" min="2" max="20" value="7"></label>';
   h+='<label class="frow">Facing <select id="rg_f"><option value="1">Right</option><option value="-1">Left</option></select></label>';
   h+='<label class="frow">Position X <input id="rg_x" type="number" value="480" style="width:70px"></label><label class="frow">Ground Y <input id="rg_y" type="number" value="470" style="width:70px"></label>';
   h+='<div class="row" style="gap:6px;margin:8px 0"><select id="rg_preset" style="flex:1"><option>Standing</option><option>Wave</option><option>Run</option><option>Jump</option><option>Sit</option><option>Punch</option><option>Hands on hips</option><option>Crouch</option></select><button id="rg_loadpreset">Load pose</button></div>';
@@ -3648,6 +3749,69 @@ setTimeout(()=>{
   const ph=document.querySelector('#layers .ph');if(ph)ph.append(b);
   b.onclick=e=>{e.stopPropagation();w.classList.toggle('pop')};
   document.addEventListener('click',e=>{if(w.classList.contains('pop')&&!(e.target.closest&&e.target.closest('#lopwrap')))w.classList.remove('pop')});
+})();
+
+/* ---------- movable windows, and a separate preview window for Character / Stick rig ---------- */
+(function(){
+  const NARROW=()=>innerWidth<=700;
+  const st=document.createElement('style');st.textContent=
+   '.pvw{position:fixed;z-index:101;background:var(--panel);border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 30px rgba(0,0,0,.35);padding:6px 8px 8px;box-sizing:border-box;width:min(316px,calc(100vw - 12px))}'+
+   '.pvw[hidden]{display:none}'+
+   '.pvw .pvh{display:flex;align-items:center;gap:8px;cursor:move;user-select:none;-webkit-user-select:none;touch-action:none;font:600 13px var(--font-head);padding:2px 2px 6px;color:var(--fg)}'+
+   '.pvw .pvh .hint{font-weight:400;color:var(--mute);font-size:11px;margin-left:auto}'+
+   '.pvw canvas{display:block;margin:0 auto;border-radius:8px;width:100%;height:auto;max-width:300px;background:#8c93a3}'+
+   '.wh{cursor:move;user-select:none;-webkit-user-select:none;touch-action:none}'+
+   '@media(max-width:700px){.pvw{width:auto}.pvw canvas{width:auto;max-height:27dvh;max-width:100%}}';
+  document.head.appendChild(st);
+  function drag(win,handle){
+    handle.classList.add('wh');
+    handle.addEventListener('pointerdown',e=>{
+      if(e.target.closest('button,input,select,textarea,a,label'))return;
+      if(e.pointerType==='mouse'&&e.button!==0)return;
+      const r=win.getBoundingClientRect(),sx=e.clientX,sy=e.clientY,S=(k,v)=>win.style.setProperty(k,v,'important');
+      S('left',r.left+'px');S('top',r.top+'px');S('right','auto');S('bottom','auto');S('width',r.width+'px');
+      if(!win._free&&win.classList.contains('fpanel')&&NARROW())S('height',r.height+'px');
+      win._free=true;
+      try{handle.setPointerCapture(e.pointerId)}catch(_){}
+      const mv=ev=>{const x=Math.min(Math.max(r.left+ev.clientX-sx,-r.width+70),innerWidth-70),y=Math.min(Math.max(r.top+ev.clientY-sy,0),innerHeight-44);S('left',x+'px');S('top',y+'px');if(win.classList.contains('fpanel'))S('max-height',Math.max(180,innerHeight-y-8)+'px')};
+      const up=()=>{handle.removeEventListener('pointermove',mv);handle.removeEventListener('pointerup',up);handle.removeEventListener('pointercancel',up)};
+      handle.addEventListener('pointermove',mv);handle.addEventListener('pointerup',up);handle.addEventListener('pointercancel',up);
+      e.preventDefault();
+    });
+  }
+  const pairs=[];
+  function mkPreview(ownerId,canvasId,title){
+    const own=document.getElementById(ownerId),cv=document.getElementById(canvasId);if(!own||!cv)return;
+    const w=document.createElement('div');w.className='pvw';w.id='pv_'+ownerId;w.hidden=own.hidden;
+    w.innerHTML='<div class="pvh"><span>'+title+'</span><span class="hint">drag to move</span></div>';
+    cv.removeAttribute('style');w.appendChild(cv);document.body.appendChild(w);
+    drag(w,w.firstChild);pairs.push({own,w});
+    new MutationObserver(()=>{w.hidden=own.hidden;layout()}).observe(own,{attributes:true,attributeFilter:['hidden']});
+  }
+  function layout(){
+    pairs.forEach(({own,w})=>{
+      if(w.hidden)return;
+      const S=(el,k,v)=>el.style.setProperty(k,v,'important'),R=(el,...ks)=>ks.forEach(k=>el.style.removeProperty(k));
+      if(!w._free){
+        R(w,'left','right','top','bottom');
+        if(NARROW()){S(w,'left','6px');S(w,'right','6px');S(w,'top','max(6px,env(safe-area-inset-top))')}
+        else{const pr=own.getBoundingClientRect();S(w,'right',Math.round(innerWidth-pr.left+10)+'px');S(w,'top','56px')}
+      }
+      if(!own._free&&NARROW()){
+        const b=w.getBoundingClientRect().bottom+6;
+        S(own,'left','6px');S(own,'right','6px');S(own,'width','auto');S(own,'top',Math.round(b)+'px');S(own,'bottom','max(6px,env(safe-area-inset-bottom))');S(own,'max-height','none');S(own,'height','auto')
+      }else if(!own._free){R(own,'left','right','top','bottom','height');own.style.removeProperty('max-height');own.style.removeProperty('width');if(own.id==='chd')own.style.width='370px'}
+    });
+  }
+  mkPreview('chd','cc_prev','Character preview');
+  mkPreview('rgd','rg_prev','Stick rig preview');
+  document.querySelectorAll('.fpanel').forEach(p=>{
+    const h=p.querySelector('.card>.row')||p.querySelector('.row')||p.querySelector('h2');if(h)drag(p,h);
+  });
+  addEventListener('resize',()=>{pairs.forEach(({own,w})=>{if(!w._free||!own._free){}});requestAnimationFrame(layout)});
+  addEventListener('orientationchange',()=>setTimeout(layout,250));
+  setTimeout(layout,300);
+  window.__layoutWins=layout;
 })();
 })();
 </script>

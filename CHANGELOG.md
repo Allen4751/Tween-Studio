@@ -246,3 +246,11 @@ Merged the project's updates (groups, object layers, canvas presets, safe area, 
 ## v32 - pinned live preview
 - Character studio and Stick rig now keep a live preview of the figure pinned at the top of the panel. It stays visible while you scroll the sliders, including on phones where the panel covers the canvas.
 - The stick rig panel gained its own preview, updated with every slider.
+
+## v33 - colouring, outlines, groups, movable windows
+- Fill tool now recolours: click any line, outline or filled area and just that part changes colour, as many times as you like (the new fill used to be hidden behind the old one). Clicking empty enclosed space still makes a new fill.
+- A new fill is bonded to the outline it touches (they become one Shape group), so moving a filled circle moves the outline too.
+- Object properties: Outline (colour + width) adds an outline around any selected object; shapes get a separate Fill colour (also a Fill colour box in the shape tool options). Colour now also works on groups and multi-selections.
+- Selection: + Add button (or Shift/Ctrl-click) adds objects to the selection, then Group keeps them together; Ungroup separates them.
+- Stick rig: Draw pose and Tween now create objects (movable, recolourable, outlinable) instead of flat pixels; added line colour, head colour and thickness.
+- Character studio and Stick rig previews are now separate floating windows that stay visible while you use the sliders (also on phones). All floating panels and previews can be moved by dragging their title bar.

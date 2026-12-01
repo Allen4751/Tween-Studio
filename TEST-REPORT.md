@@ -154,3 +154,6 @@
 - Phone emulation (Pixel 5): intro scene 89 frames at 640x360 builds in about 4 s, GIF 3 s, ZIP 3 s, WebM 30 s, heap 86 MB, no long tasks over 500 ms.
 - Storage failure modes (IndexedDB blocked, quota exceeded, localStorage blocked): editing continues; user is warned that work is not saved.
 - Known gaps: no real-device audio check, MP4 untested in this environment, two tiny-screen layout checks at 320x568 and 568x320.
+
+## v33
+- Recolour twice, thin-line recolour, outline recolour, fill+outline move as one, group/ungroup, add-to-selection, outline button, multi-select recolour, stick rig object + tween: all checked by script. Regression suites a1-a7, c3, c4, s2, m3 and a seeded fuzz run pass.
