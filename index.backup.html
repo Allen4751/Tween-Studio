@@ -1138,6 +1138,19 @@ async function finishLiveRecording(stopPlayback=false){
   if(stopPlayback&&playing)stop();
   liveRecordPending=false;
 }
+async function recToWav(blob){
+  const ab=await blob.arrayBuffer(),ac=new (window.AudioContext||window.webkitAudioContext)();
+  try{
+    const buf=await new Promise((res,rej)=>{const r=ac.decodeAudioData(ab,res,rej);if(r&&r.then)r.then(res,rej)});
+    const rate=24000,n=Math.ceil(buf.duration*rate);if(!n||n*2>40*1024*1024)return null;
+    const oc=new OfflineAudioContext(1,n,rate),src=oc.createBufferSource();src.buffer=buf;src.connect(oc.destination);src.start();
+    const out=(await oc.startRendering()).getChannelData(0),bytes=out.length*2,a=new ArrayBuffer(44+bytes),v=new DataView(a);
+    const put=(o,t)=>{for(let k=0;k<t.length;k++)v.setUint8(o+k,t.charCodeAt(k))};
+    put(0,'RIFF');v.setUint32(4,36+bytes,true);put(8,'WAVE');put(12,'fmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,rate,true);v.setUint32(28,rate*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);put(36,'data');v.setUint32(40,bytes,true);
+    for(let i=0;i<out.length;i++)v.setInt16(44+i*2,Math.max(-32768,Math.min(32767,Math.round(out[i]*32767))),true);
+    return new Blob([a],{type:'audio/wav'});
+  }finally{try{await ac.close()}catch(_){}}
+}
 $('recordPlayBtn').onclick=async()=>{
   if(livePermissionRequest){liveCancelRequest=true;recordButtonState(false);return}
   if(liveRecorder&&liveRecorder.state!=='inactive'){finishLiveRecording(true);return}
@@ -1145,7 +1158,7 @@ $('recordPlayBtn').onclick=async()=>{
   if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia||!window.MediaRecorder){toast('This browser/viewer does not provide microphone recording. Try opening the project in Chrome from HTTPS or localhost.',6500);return}
   if(playing)stop();commitFloat();livePermissionRequest=true;liveCancelRequest=false;recordButtonState(false);
   try{
-    const stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
+    const stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
     if(liveCancelRequest){stream.getTracks().forEach(x=>{try{x.stop()}catch(_){}});livePermissionRequest=false;liveCancelRequest=false;recordButtonState(false);return}
     livePermissionRequest=false;liveStream=stream;liveChunks=[];
     let mime='';for(const m of ['audio/webm;codecs=opus','audio/webm','audio/ogg;codecs=opus']){if(MediaRecorder.isTypeSupported&&MediaRecorder.isTypeSupported(m)){mime=m;break}}
@@ -1157,14 +1170,16 @@ $('recordPlayBtn').onclick=async()=>{
       const chunks=liveChunks;liveChunks=[];
       if(!chunks.length){toast('No audio was captured');return}
       try{
-        const blob=new Blob(chunks,{type:(rec&&rec.mimeType)||chunks[0].type||'audio/webm'});
+        let blob=new Blob(chunks,{type:(rec&&rec.mimeType)||chunks[0].type||'audio/webm'});
         if(blob.size>32*1024*1024){toast('Recording too large (over 32 MB); not added');return}
+        // MediaRecorder WebM has no duration or seek index, so it plays and exports unreliably. Convert to a plain WAV.
+        try{const w=await recToWav(blob);if(w)blob=w}catch(_){}
         const url=URL.createObjectURL(blob),el=new Audio(url);el.preload='auto';
         const clip={id:newId(),name:'Live recording '+new Date().toLocaleTimeString(),blob,url,el,vol:1,offset:recordingOffset,trim:0,trimEnd:0};
         extraAudioTracks.push(clip);await saveMultiAudio();renderMultiAudio();toast('Live recording added to audio tracks');
       }catch(_){toast('Could not add recording to the project')}
     };
-    liveRecorder.start(1000);recordButtonState(true);
+    liveRecorder.start(1000);recordButtonState(true);if(audioEl)toast('Recording. Use headphones so the music is not picked up by the microphone.',4000);
     play();
     liveRecordTimer=setTimeout(()=>{toast('Recording safety limit reached (3 minutes)');finishLiveRecording(true)},liveRecordLimit*1000);
   }catch(e){livePermissionRequest=false;liveCancelRequest=false;recorderCleanup();recordButtonState(false);const nm=e&&e.name;let msg=nm==='NotAllowedError'?'Microphone permission denied. Allow mic for the browser in Android settings/site permissions, and ensure this is opened from HTTPS or localhost.':nm==='NotFoundError'?'No microphone was detected on this device.':nm==='NotReadableError'?'Microphone is busy or unavailable. Close other apps using it and retry.':nm==='SecurityError'?'Microphone access blocked by browser security settings.':('Microphone unavailable ('+(nm||'unknown error')+'). Check browser permission and retry.');toast(msg)}
@@ -1239,11 +1254,12 @@ async function exportWebM(kind){
     rec=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:8e6});
     rec.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data)};
     const done=new Promise((resolve,reject)=>{rec.onstop=resolve;rec.onerror=e=>reject(e.error||new Error('Recording failed'))});
+    if(exEls.length){await Promise.all(exEls.map(({el})=>new Promise(res=>{if(el.readyState>=1)return res();const done=()=>res();el.addEventListener('loadedmetadata',done,{once:true});el.addEventListener('error',done,{once:true});setTimeout(done,4000);try{el.load()}catch(_){}})))}
     draw(0);rec.start();
     if(aCtx&&exEls.length){try{await aCtx.resume()}catch(_){}exEls.forEach(({t,el})=>{try{const begin=Math.max(0,t.trim||0),startAt=t.offset||0;el.volume=t.vol==null?1:t.vol;
       const go=skip=>{try{el.currentTime=begin+skip;el.play().catch(()=>{})}catch(_){}};
       if(startAt>0)exTimers.push(setTimeout(()=>go(0),startAt*1000));else go(-startAt);
-      const len=(isFinite(el.duration)?el.duration:1e9)-(t.trimEnd||0)-begin;exTimers.push(setTimeout(()=>el.pause(),Math.max(0,(startAt+len)*1000)))}catch(_){}})}
+      if(isFinite(el.duration)){const len=el.duration-(t.trimEnd||0)-begin;exTimers.push(setTimeout(()=>el.pause(),Math.min(2e9,Math.max(0,(startAt+len)*1000))))}}catch(_){}})}
     if(aClone){try{await aCtx.resume();aClone.volume=audVol;aClone.currentTime=audTrim;if(audDelay>0)exTimers.push(setTimeout(()=>aClone.play().catch(()=>{}),audDelay*1000));else await aClone.play()}catch(_){}}
     toast('Rendering video…');
     for(let i=0;i<frames.length;i++){draw(i);await sleep(1000/fps*(frames[i].hold||1))}

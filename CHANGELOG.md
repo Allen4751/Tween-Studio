@@ -233,3 +233,8 @@ Merged the project's updates (groups, object layers, canvas presets, safe area, 
 ## v29 - startup safety
 - The last project is no longer auto-opened if it did not finish opening last time, or if it is large on a phone (over 60 frames). A fresh example loads with a message; open the project from Projects.
 - Project loading yields to the browser every few frames and shows progress, so the page stays responsive.
+
+## v30 - voice recording and video export
+- Fixed: exported video dropped extra audio tracks (voice recordings). A timer overflow paused them immediately. Export now waits for each clip to load and clamps timers.
+- Voice recordings are stored as WAV instead of WebM so they play, seek and export reliably.
+- Microphone capture no longer applies echo cancellation, noise suppression or auto-gain, which could mute the voice while music played. Use headphones while recording.
