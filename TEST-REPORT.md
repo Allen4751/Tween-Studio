@@ -148,3 +148,9 @@
 - PASS: no page-wide or top-bar horizontal overflow at 375 px; bottom bar scrolls about 62 px.
 - FIXED during testing: grouping needed a pointer-only workaround; top bar overflowed 279 px on phones; templates were not centred on non-16:9 canvases; low-memory canvas size had been removed.
 - NOT TESTED: audible playback/mixing, MP4 export, real iPhone/Android, video import, very large projects.
+
+## v31 reliability pass
+- Stress test (seeded random actions, 50 steps x 2 seeds, round trip checks): pass, no page errors, mass undo/redo clean.
+- Phone emulation (Pixel 5): intro scene 89 frames at 640x360 builds in about 4 s, GIF 3 s, ZIP 3 s, WebM 30 s, heap 86 MB, no long tasks over 500 ms.
+- Storage failure modes (IndexedDB blocked, quota exceeded, localStorage blocked): editing continues; user is warned that work is not saved.
+- Known gaps: no real-device audio check, MP4 untested in this environment, two tiny-screen layout checks at 320x568 and 568x320.

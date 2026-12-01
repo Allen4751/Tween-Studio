@@ -238,3 +238,7 @@ Merged the project's updates (groups, object layers, canvas presets, safe area, 
 - Fixed: exported video dropped extra audio tracks (voice recordings). A timer overflow paused them immediately. Export now waits for each clip to load and clamps timers.
 - Voice recordings are stored as WAV instead of WebM so they play, seek and export reliably.
 - Microphone capture no longer applies echo cancellation, noise suppression or auto-gain, which could mute the voice while music played. Use headphones while recording.
+
+## v31 - reliability pass
+- New: a clear warning when the browser cannot save your work (storage full or blocked) instead of failing silently.
+- Verified: random-action stress test (draw, frames, layers, undo/redo, save and reopen, with pixel-exact round trips) shows no errors; the 89-frame intro scene builds, plays and exports GIF, WebM and ZIP on an emulated phone; storage failures do not break editing.

@@ -1784,7 +1784,9 @@ async function saveNow(){
   saveBusy=true;
   try{
     const json=projectJSON();
-    await IDB.putK('proj:'+curId,json);
+    const okSave=await IDB.putK('proj:'+curId,json);
+    if(!okSave){const now=Date.now();if(!saveNow.warned||now-saveNow.warned>90000){saveNow.warned=now;toast('Could not save on this device (storage is full or blocked). Your work is NOT being kept. Use Export > Project (JSON) to download a copy.',8000)}saveBusy=false;return}
+    saveNow.warned=0;
     await IDB.putK('meta:'+curId,{id:curId,name:projName,updated:Date.now(),thumb:thumbURL(),frames:frames.length,bytes:json.length});
     await IDB.putK('last',curId);
     if(!saveNow.p&&navigator.storage&&navigator.storage.persist){saveNow.p=1;navigator.storage.persist().catch(()=>{})}
