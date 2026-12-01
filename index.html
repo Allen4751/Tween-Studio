@@ -2374,7 +2374,18 @@ function rigStick(g,p){
   const T=p.legLen||58;let d=0;for(let k=0;k<2;k++)d=Math.max(d,Math.cos(th[k])*T+Math.cos(sh[k])*T);
   const fit=stageFit();g.save();g.translate(fit.tx,fit.ty);g.scale(fit.s,fit.s);stick(g,{x:p.x,gy:p.gy,f:p.f,th,sh,ua,fa,lean:rad(p.lean),hd:rad(p.hd),hy:p.gy-d-p.lift,legLen:p.legLen,armLen:p.armLen,torsoLen:p.torsoLen,headSize:p.headSize});g.restore();
 }
+let rigTmp=null;
+function rigPanelPreview(){
+  const c=$('rg_prev');if(!c||$('rgd').hidden)return;const g=c.getContext('2d'),p=rigVal();
+  if(!rigTmp||rigTmp.width!==W||rigTmp.height!==H){rigTmp=document.createElement('canvas');rigTmp.width=W;rigTmp.height=H}
+  const tg=rigTmp.getContext('2d');tg.clearRect(0,0,W,H);rigStick(tg,p);
+  const f=stageFit(),sh=300*f.s,sw=sh*c.width/c.height,cx=p.x*f.s+f.tx,gy=p.gy*f.s+f.ty;
+  g.fillStyle='#8c93a3';g.fillRect(0,0,c.width,c.height);
+  const by=c.height*.88;g.fillStyle='#7a8190';g.fillRect(0,by,c.width,c.height-by);
+  g.drawImage(rigTmp,cx-sw/2,gy-sh*.88,sw,sh,0,0,c.width,c.height);
+}
 function rigPreview(){
+  try{rigPanelPreview()}catch(_){}
   if($('rgd').hidden||flt||drawing)return;
   lx.clearRect(0,0,W,H);live.style.opacity=.55;rigStick(lx,rigVal());
 }
@@ -2411,7 +2422,7 @@ function rigFrames(poseAt,n){
 }
 (function(){
   const d=document.createElement('div');d.id='rgd';d.className='fpanel';d.hidden=true;
-  let h='<div class="card"><div class="row"><h2>Stick rig</h2><span class="sp"></span><button id="rgclose">Close</button></div><p class="note">Pose the skeleton with the sliders (a preview shows on the canvas), then draw it on the current layer. Set pose A and pose B to tween between them, or make it walk.</p>';
+  let h='<div class="card"><div class="pvbar"><div class="row"><h2>Stick rig</h2><span class="sp"></span><button id="rgclose">Close</button></div><canvas id="rg_prev" width="340" height="250" style="width:100%;max-width:340px;border-radius:10px;background:#8c93a3;display:block;margin:4px auto"></canvas></div><p class="note">Pose the skeleton with the sliders (a preview shows on the canvas), then draw it on the current layer. Set pose A and pose B to tween between them, or make it walk.</p>';
   h+='<label class="frow">Facing <select id="rg_f"><option value="1">Right</option><option value="-1">Left</option></select></label>';
   h+='<label class="frow">Position X <input id="rg_x" type="number" value="480" style="width:70px"></label><label class="frow">Ground Y <input id="rg_y" type="number" value="470" style="width:70px"></label>';
   h+='<div class="row" style="gap:6px;margin:8px 0"><select id="rg_preset" style="flex:1"><option>Standing</option><option>Wave</option><option>Run</option><option>Jump</option><option>Sit</option><option>Punch</option><option>Hands on hips</option><option>Crouch</option></select><button id="rg_loadpreset">Load pose</button></div>';
@@ -3158,8 +3169,8 @@ return{CDEF,POSE0,P0,POSES,PROPS,EYES,MOUTHS,drawChar,render,info,walkPose,lerpP
   const sel=(id,t,opts)=>'<label class="frow">'+t+' <select id="'+id+'">'+opts.map(o=>'<option value="'+(o[0]||o)+'">'+(o[1]||o)+'</option>').join('')+'</select></label>';
   const BODY=[['h','Torso length',.7,1.5,.05],['bw','Body width',.7,2,.05],['belly','Belly',0,1.8,.05],['hs','Head size',.7,1.6,.05],['chin','Chin',0,1.6,.05],['nose','Nose',.4,2.2,.05],['al','Arm length',.6,1.6,.05],['at','Arm thickness',.6,1.8,.05],['ll','Leg length',.6,1.5,.05],['lt','Leg thickness',.6,1.8,.05]];
   const COL=[['skin','Skin'],['hair','Hair'],['shirt','Shirt'],['pants','Pants'],['shoes','Shoes'],['frame','Glasses']];
-  let h='<div class="card"><div class="row"><h2>Character studio</h2><span class="sp"></span><button id="cc_close">Close</button></div>'+
-   '<canvas id="cc_prev" width="340" height="290" style="width:100%;max-width:340px;border-radius:10px;background:#8c93a3;display:block;margin:4px auto"></canvas>'+
+  let h='<div class="card"><div class="pvbar"><div class="row"><h2>Character studio</h2><span class="sp"></span><button id="cc_close">Close</button></div>'+
+   '<canvas id="cc_prev" width="340" height="290" style="width:100%;max-width:340px;border-radius:10px;background:#8c93a3;display:block;margin:4px auto"></canvas></div>'+
    '<p class="note">Your own cartoon dad. Change the look and the pose, then place him in a frame. He is drawn as a movable object, so you can still scale and move him after.</p>'+
    '<details open><summary><b>Look &amp; colours</b></summary><div style="display:grid;grid-template-columns:1fr 1fr;gap:2px 10px">'+COL.map(c=>'<label class="frow">'+c[1]+' <input type="color" id="cc_'+c[0]+'"></label>').join('')+'</div>'+
    BODY.map(b=>sl('cc_'+b[0],b[1],b[2],b[3],b[4],P[b[0]])).join('')+
@@ -3653,6 +3664,8 @@ setTimeout(()=>{
 #chd .row,#rgd .row{flex-wrap:wrap;gap:6px;min-width:0}
 #chd .row>* ,#rgd .row>*{min-width:0}
 #chd button,#rgd button{min-height:40px;touch-action:manipulation}
+#chd .pvbar,#rgd .pvbar{position:sticky;top:-1px;z-index:6;background:var(--panel);padding-bottom:4px;box-shadow:0 6px 8px -6px rgba(0,0,0,.35)}
+#rgd #rg_prev{aspect-ratio:340/250;height:auto}
 #chd #cc_prev{width:min(100%,340px);height:auto;aspect-ratio:340/290;max-width:340px;object-fit:contain}
 #chd #cp_chips{max-height:26vh;overflow:auto;overscroll-behavior:contain}
 #chd details{min-width:0}
@@ -3662,7 +3675,7 @@ setTimeout(()=>{
  #chd .card,#rgd .card{padding:8px!important;max-height:100%;border-radius:12px}
  #chd .frow,#rgd .frow{padding:5px 0}
  #chd .row button,#rgd .row button{flex:1 1 auto}
- #chd #cc_prev{max-height:32dvh}
+ #chd #cc_prev,#rgd #rg_prev{max-height:30dvh;width:auto!important;max-width:100%}
  #chd #cp_chips{max-height:20dvh}
  #chd input[type=range],#rgd input[type=range]{min-height:38px}
 }

@@ -242,3 +242,7 @@ Merged the project's updates (groups, object layers, canvas presets, safe area, 
 ## v31 - reliability pass
 - New: a clear warning when the browser cannot save your work (storage full or blocked) instead of failing silently.
 - Verified: random-action stress test (draw, frames, layers, undo/redo, save and reopen, with pixel-exact round trips) shows no errors; the 89-frame intro scene builds, plays and exports GIF, WebM and ZIP on an emulated phone; storage failures do not break editing.
+
+## v32 - pinned live preview
+- Character studio and Stick rig now keep a live preview of the figure pinned at the top of the panel. It stays visible while you scroll the sliders, including on phones where the panel covers the canvas.
+- The stick rig panel gained its own preview, updated with every slider.
