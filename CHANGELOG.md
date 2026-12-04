@@ -272,3 +272,6 @@ Merged the project's updates (groups, object layers, canvas presets, safe area, 
 
 ## v34.3 (2026-12-04)
 - Fixed: onion skin was invisible whenever the frame had a background (a room picture or a solid fill), because the ghost was drawn underneath it. The ghost now draws on top, and full-canvas background layers are left out of the ghost so it doesn't tint the whole scene.
+
+## v34.4 (2026-12-04)
+- Fixed: editing a placed character (or stick rig) after the project was saved and reopened reset it to the standing pose. The pose, look and rig data were not being written to saves. They are now saved and restored, so the editor opens on the pose the character really has. Characters saved by older versions have no stored pose; for those, the editor says so and starts from the studio's current settings.

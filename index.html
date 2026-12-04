@@ -1792,7 +1792,7 @@ async function exportWebM(kind){
 }
 const projectJSON=()=>{
   projectJSON.tainted=false;const table=[],ix=new Map(),bi=b=>{let k=ix.get(b);if(k==null){k=table.length;ix.set(b,k);try{table.push(b._url||(b._url=b.toDataURL()))}catch(_){projectJSON.tainted=true;table.push(BLANK_PNG)}}return k};
-  const ser=n=>({id:n.id,name:n.name||'',b:bi(n.bmp),cx:n.cx,cy:n.cy,sx:n.sx,sy:n.sy,rot:n.rot||0,alpha:n.alpha==null?1:n.alpha,shape:n.shape||null,kids:n.kids?n.kids.map(ser):null,bx:n.bx==null?null:n.bx,by:n.by==null?null:n.by});
+  const ser=n=>({id:n.id,name:n.name||'',b:bi(n.bmp),cx:n.cx,cy:n.cy,sx:n.sx,sy:n.sy,rot:n.rot||0,alpha:n.alpha==null?1:n.alpha,shape:n.shape||null,kids:n.kids?n.kids.map(ser):null,bx:n.bx==null?null:n.bx,by:n.by==null?null:n.by,char:n.charPose?{look:n.charLook||null,pose:n.charPose,scale:n.charScale==null?null:n.charScale,x:n.charX==null?null:n.charX,y:n.charY==null?null:n.charY}:null,rig:n.rigPose||null});
   return JSON.stringify({v:3,bmps:table,name:projName,w:W,h:H,fps,lipPin:lipPin||null,frames:frames.map(f=>({hold:f.hold||1,fx:f.fx||null,cam:f.cam||null,mouth:f.mouthKey||null,layers:f.meta.map((m,i)=>({name:m.name,visible:m.visible,opacity:m.opacity==null?1:m.opacity,depth:m.depth==null?1:m.depth,locked:!!m.locked,object:!!m.object,groupId:m.groupId||null,groupName:m.groupName||null,data:layerData(f.layers[i]),objs:(f.layers[i]._objs||[]).map(ser)}))}))})};
 const loadImg=src=>new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=rej;i.src=src});
 const toCanvas=async src=>{
@@ -1806,7 +1806,7 @@ async function loadText(text,quiet){
     if(!j||!Array.isArray(j.frames)||!j.frames.length||j.frames.length>10000)throw 0;
     if(j.w!=null||j.h!=null){if(!Number.isFinite(+j.w)||!Number.isFinite(+j.h)||+j.w<64||+j.w>4096||+j.h<64||+j.h>4096)throw 0;W=clamp(+j.w,64,4096);H=clamp(+j.h,64,4096);[paper,comp,onionC,live].forEach(c=>{if(c){c.width=W;c.height=H}});sizeUI();view.style.width=W+'px';view.style.height=H+'px';if($('canvasPreset'))$('canvasPreset').value=(W+'x'+H);}
     const bm=[];if(Array.isArray(j.bmps))for(const u of j.bmps){try{const im=await loadImg(u),c=document.createElement('canvas');c.width=im.naturalWidth||im.width;c.height=im.naturalHeight||im.height;c.getContext('2d').drawImage(im,0,0);bm.push(c)}catch(_){bm.push(null)}}
-    const deser=o=>{const b=o&&bm[o.b];if(!b)return null;return{id:o.id||oid(),name:String(o.name||'Object').slice(0,40),bmp:b,w:b.width,h:b.height,cx:+o.cx||0,cy:+o.cy||0,sx:+o.sx||1,sy:+o.sy||1,rot:+o.rot||0,alpha:o.alpha==null?1:clamp(+o.alpha,0,1),shape:o.shape||null,kids:Array.isArray(o.kids)?o.kids.map(deser).filter(Boolean):null,bx:o.bx==null?undefined:+o.bx,by:o.by==null?undefined:+o.by}};
+    const deser=o=>{const b=o&&bm[o.b];if(!b)return null;return{id:o.id||oid(),name:String(o.name||'Object').slice(0,40),bmp:b,w:b.width,h:b.height,cx:+o.cx||0,cy:+o.cy||0,sx:+o.sx||1,sy:+o.sy||1,rot:+o.rot||0,alpha:o.alpha==null?1:clamp(+o.alpha,0,1),shape:o.shape||null,kids:Array.isArray(o.kids)?o.kids.map(deser).filter(Boolean):null,bx:o.bx==null?undefined:+o.bx,by:o.by==null?undefined:+o.by,...(o.char&&o.char.pose&&typeof o.char.pose==='object'?{charPose:o.char.pose,charLook:o.char.look||undefined,charScale:o.char.scale==null?undefined:+o.char.scale,charX:o.char.x==null?undefined:+o.char.x,charY:o.char.y==null?undefined:+o.char.y}:{}),...(o.rig&&typeof o.rig==='object'?{rigPose:o.rig}:{})}};
     const nf=[];
     for(let q=0;q<j.frames.length;q++){
       if(q%3===2){await sleep(0);if(!quiet||j.frames.length>40)toast('Opening project… '+q+'/'+j.frames.length,1500)}
@@ -4408,6 +4408,7 @@ return{CDEF,POSE0,P0,POSES,PROPS,EYES,MOUTHS,drawChar,render,info,walkPose,lerpP
     if(!flt||!(flt.objectName==='Character'||flt.charPose)){toast('That is not a placed character');return}
     // If the character was placed before this update, it has no stored pose — fall back to current studio settings.
     const look=flt.charLook||P, pose=flt.charPose||po;
+    if(!flt.charPose)setTimeout(()=>toast('This character was saved by an older version, which did not remember its pose. Set the pose again here; it is remembered from now on.',6000),50);
     editing={flt,orig:{bmp:flt.bmp,w:flt.w,h:flt.h,cx:flt.cx,cy:flt.cy,sx:flt.sx,sy:flt.sy,rot:flt.rot,
       charLook:flt.charLook?JSON.parse(JSON.stringify(flt.charLook)):undefined,
       charPose:flt.charPose?JSON.parse(JSON.stringify(flt.charPose)):undefined,charScale:flt.charScale}};
