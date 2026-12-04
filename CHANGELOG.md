@@ -254,3 +254,11 @@ Merged the project's updates (groups, object layers, canvas presets, safe area, 
 - Selection: + Add button (or Shift/Ctrl-click) adds objects to the selection, then Group keeps them together; Ungroup separates them.
 - Stick rig: Draw pose and Tween now create objects (movable, recolourable, outlinable) instead of flat pixels; added line colour, head colour and thickness.
 - Character studio and Stick rig previews are now separate floating windows that stay visible while you use the sliders (also on phones). All floating panels and previews can be moved by dragging their title bar.
+
+## v34 — merge of the "overall-check" file (2026-12-04)
+- Base is now the overall-check build: text tool, outline styles (solid/dashed/dotted), corner radius, gradients, symmetry, stamp brush, in-app colour picker, layers toggle on phones, and in-place editing of placed characters and stick rigs.
+- Shapes are single objects (fill and outline move together); tapping with Fill recolours the existing object, repeatedly.
+- Ported from v30: voice recordings stored as WAV, mic echo/noise/gain filters off, export waits for audio metadata and clamps timers so voice tracks reach the exported video.
+- Fixed: desktop layout overflowed the window by 50 px (layers panel cut off, top bar overlapped the tool rail).
+- Fixed: the text editor closed the instant it opened (the opening click stole focus), so text could not be typed.
+- Not carried over from v33 (replaced by the equivalents above): region recolour, "+ Add" selection button, movable windows (the new build has a hide/show preview instead).

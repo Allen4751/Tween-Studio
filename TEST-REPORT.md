@@ -157,3 +157,9 @@
 
 ## v33
 - Recolour twice, thin-line recolour, outline recolour, fill+outline move as one, group/ungroup, add-to-selection, outline button, multi-select recolour, stick rig object + tween: all checked by script. Regression suites a1-a7, c3, c4, s2, m3 and a seeded fuzz run pass.
+
+## v34 (overall-check merge), Chromium automated tests
+- PASS: ellipse + Fill recoloured three times; outline moves with the fill; pen-drawn box filled white then moved as one object; thin line recoloured twice; redo works; autosave survives reload; text tool places text on desktop.
+- PASS: seeded random-action fuzz (3 desktop seeds x 260 steps, 2 phone seeds x 120 steps): no page errors or crashes.
+- Note: after moving an object, the first Undo returns it to its original place as a selected (floating) object and the second Undo clears the selection step. This is by design in the new build.
+- Not tested: real-device audio/mic, MP4 export, text tool on a real phone keyboard, character/rig in-place edit beyond load without errors.
