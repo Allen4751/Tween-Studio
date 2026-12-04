@@ -266,3 +266,6 @@ Merged the project's updates (groups, object layers, canvas presets, safe area, 
 ## v34.1 (2026-12-04)
 - Fixed: Character studio and Stick rig panels could not scroll on shorter windows, so only the first few controls (skin, hair, shirt, pants) were reachable. The panel now always fits the screen and its content scrolls, including after the panel has been dragged.
 - Fixed: the "Editing placed character / stick rig" bar was unreadable in dark mode, and its Done/Cancel buttons were squeezed.
+
+## v34.2 (2026-12-04)
+- Fixed: onion skin did nothing on phones. The button looked on but the setting started off, so the ghost frames (drawings and characters) never showed until you tapped it twice. It now starts on everywhere and the button always matches.

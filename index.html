@@ -772,7 +772,7 @@ let frames=[],meta=[],fi=0,li=0,layerN=0;
 let tool='pen',color='#1b1f2a',size=6,alpha=1,smooth=4,fillShape=false;
 let outlineOn=true,outlineColor='#1b1f2a'; // shape outline: pen size IS the outline width
 let outlineStyle='solid',cornerR=0; // outline style: solid | dashed | dotted; corner radius for rectangles
-let onionN=1,onionOpacity=.42,playing=false,onion=!MOBILE,loop=true,fps=12,raf=0,lastT=0;
+let onionN=1,onionOpacity=.42,playing=false,onion=true,loop=true,fps=12,raf=0,lastT=0;
 let zoom=1,panX=0,panY=0,autoFit=true;let safeGuides=false;
 const undoS=[],redoS=[];
 // Keep pixel-history depth proportional to canvas size to limit memory spikes.
@@ -3969,6 +3969,7 @@ $('next').onclick=()=>{if(playing)stop();setFrame(fi+1)}; $('ffirst').onclick=()
 $('play').onclick=play;
 $('fps').oninput=e=>{fps=clamp(+e.target.value,1,60);$('fps').value=fps;$('fpsv').textContent=fps;drawWave();markDirty()};
 $('fpsm').onclick=e=>{e.preventDefault();$('fps').value=clamp(fps-1,1,60);$('fps').oninput({target:$('fps')})};$('fpsp').onclick=e=>{e.preventDefault();$('fps').value=clamp(fps+1,1,60);$('fps').oninput({target:$('fps')})};
+{const ob0=$('onionbtn');if(ob0)ob0.classList.toggle('on',onion)}
 $('onionbtn').onclick=e=>{onion=!onion;e.currentTarget.classList.toggle('on',onion);render()};
 $('loop').onclick=e=>{loop=!loop;e.currentTarget.classList.toggle('on',loop)};
 $('fadd').onclick=addBlank;$('fdup').onclick=dupFrame;$('fdel').onclick=delFrame;
