@@ -262,3 +262,7 @@ Merged the project's updates (groups, object layers, canvas presets, safe area, 
 - Fixed: desktop layout overflowed the window by 50 px (layers panel cut off, top bar overlapped the tool rail).
 - Fixed: the text editor closed the instant it opened (the opening click stole focus), so text could not be typed.
 - Not carried over from v33 (replaced by the equivalents above): region recolour, "+ Add" selection button, movable windows (the new build has a hide/show preview instead).
+
+## v34.1 (2026-12-04)
+- Fixed: Character studio and Stick rig panels could not scroll on shorter windows, so only the first few controls (skin, hair, shirt, pants) were reachable. The panel now always fits the screen and its content scrolls, including after the panel has been dragged.
+- Fixed: the "Editing placed character / stick rig" bar was unreadable in dark mode, and its Done/Cancel buttons were squeezed.
