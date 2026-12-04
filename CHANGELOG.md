@@ -269,3 +269,6 @@ Merged the project's updates (groups, object layers, canvas presets, safe area, 
 
 ## v34.2 (2026-12-04)
 - Fixed: onion skin did nothing on phones. The button looked on but the setting started off, so the ghost frames (drawings and characters) never showed until you tapped it twice. It now starts on everywhere and the button always matches.
+
+## v34.3 (2026-12-04)
+- Fixed: onion skin was invisible whenever the frame had a background (a room picture or a solid fill), because the ghost was drawn underneath it. The ghost now draws on top, and full-canvas background layers are left out of the ghost so it doesn't tint the whole scene.

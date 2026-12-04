@@ -781,7 +781,7 @@ function trimUndo(){const cap=maxUndoEntries();while(undoS.length>cap)undoS.shif
 const stage=$('stage'),view=$('view'),paper=$('paper'),comp=$('comp'),onionC=$('onion'),live=$('live'),strip=$('strip');
 [paper,comp,onionC,live].forEach(c=>{c.width=W;c.height=H});
 view.style.width=W+'px';view.style.height=H+'px';
-paper.style.zIndex=0;onionC.style.zIndex=1;comp.style.zIndex=2;live.style.zIndex=3;
+paper.style.zIndex=0;comp.style.zIndex=2;onionC.style.zIndex=3;live.style.zIndex=4;onionC.style.pointerEvents="none";
 const cx=comp.getContext('2d',{willReadFrequently:true}),ox=onionC.getContext('2d'),lx=live.getContext('2d');
 /* dirty tracking: lets autosave skip canvases that never changed (a big project no longer freezes on every save) */
 (()=>{const P=CanvasRenderingContext2D.prototype;
@@ -994,7 +994,18 @@ function drawFrame0(g,f,edit){
   if(!edit){g.translate(W/2,H/2);g.rotate(fx.rot*Math.PI/180);g.scale((fx.fh?-1:1)*fx.zoom/100,(fx.fv?-1:1)*fx.zoom/100);g.translate(-W/2,-H/2)}
   g.drawImage(fxc,0,0);g.restore();
 }
-function tint(f,col){tx.globalCompositeOperation='source-over';tx.clearRect(0,0,W,H);drawFrame(tx,f,true);tx.globalCompositeOperation='source-atop';tx.fillStyle=col;tx.fillRect(0,0,W,H);tx.globalCompositeOperation='source-over';return tmp}
+/* Onion skin: a full-canvas background layer (room picture, solid colour) would cover or wash out the ghost, so layers that fill most of the canvas are left out of the ghost. */
+const _cov=document.createElement('canvas');_cov.width=48;_cov.height=27;const _covg=_cov.getContext('2d',{willReadFrequently:true});
+function layerFillsCanvas(lc,m){
+  _covg.clearRect(0,0,48,27);_covg.save();_covg.scale(48/W,27/H);_covg.drawImage(lc,0,0);const ob=lc._objs;if(ob)for(const n of ob)paintNode(_covg,n,1);_covg.restore();
+  const d=_covg.getImageData(0,0,48,27).data;let c=0;for(let i=3;i<d.length;i+=4)if(d[i]>200)c++;return c>48*27*.6}
+function drawGhostLayers(g,f){
+  const n=f.meta.length;
+  for(let i=0;i<n;i++){const m=f.meta[i];if(!m.visible)continue;const lc=f.layers[i];
+    if(n>1&&layerFillsCanvas(lc,m))continue;
+    g.globalAlpha=m.opacity==null?1:m.opacity;g.drawImage(lc,0,0);const ob=lc._objs;if(ob)for(const o of ob)paintNode(g,o,g.globalAlpha)}
+  g.globalAlpha=1}
+function tint(f,col){tx.globalCompositeOperation='source-over';tx.clearRect(0,0,W,H);drawGhostLayers(tx,f);tx.globalCompositeOperation='source-atop';tx.fillStyle=col;tx.fillRect(0,0,W,H);tx.globalCompositeOperation='source-over';return tmp}
 function render(){
   cx.clearRect(0,0,W,H);drawFrame(cx,frames[fi],!playing);
   ox.clearRect(0,0,W,H);
