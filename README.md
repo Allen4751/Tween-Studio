@@ -2,9 +2,11 @@
 
 A self-contained browser animation and drawing studio. Open `index.html` in a modern browser.
 
-## Current build
+## Current build (v34)
 
-This project snapshot includes the current drawing, selection, timeline, audio/lip-sync, templates, camera, tweening and Stick Rig tools from the supplied single-file build.
+Single-file studio: drawing (pens, brushes, shapes, text, fill, symmetry), object engine with groups, layers per frame, timeline with holds and onion skin, tweening and loops, stick rig, Character Studio with poses and props, script-to-animation, audio and lip sync, microphone recording, camera, and exports (PNG, GIF, ZIP, JSON, WebM/MP4). Projects autosave in the browser.
+
+Files: `index.html` (current), `index.backup.html` (previous build, v33), `CHANGELOG.md`, `TEST-REPORT.md`, `SCRIPT-FORMAT.md`.
 
 ## Planned major overhaul
 
